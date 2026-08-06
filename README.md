@@ -206,9 +206,6 @@ Main configuration includes:
 3. Update Ent schema
 4. Generate Ent
 5. Implement Repository
-6. Implement Service
-7. Implement Handler
-8. Write Tests
 
 ---
 
