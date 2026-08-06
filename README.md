@@ -33,6 +33,8 @@
 │       └── main.go
 │   └── migrate/
 │       └── main.go
+│   └── seed/       (not implemented yet)
+│       └── main.go (not implemented yet)
 │
 ├── ent/
 │   ├── schema/
@@ -43,7 +45,7 @@
 │   ├── database/
 │   ├── logger/
 │   ├── repository/
-│   ├── services/
+│   ├── services/ (not implemented yet)
 │   └── ...
 │
 ├── migrations/

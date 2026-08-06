@@ -1,9 +1,11 @@
 package app
 
 import (
-	"context"
 	"database/sql"
+	"dims-be/internal/controllers"
 	"dims-be/internal/repository"
+	"dims-be/internal/routes"
+	"dims-be/internal/services"
 	"fmt"
 	"log/slog"
 
@@ -17,12 +19,16 @@ import (
 )
 
 type Application struct {
-	Config     *config.Config
-	Logger     *slog.Logger
-	Fiber      *fiber.App
-	DB         *sql.DB
-	Ent        *ent.Client
+	Config *config.Config
+	Logger *slog.Logger
+	Fiber  *fiber.App
+
+	DB  *sql.DB
+	Ent *ent.Client
+
 	Repository *repository.Repository
+	Service    *services.Service
+	Controller *controllers.Controller
 }
 
 func New() (*Application, error) {
@@ -48,6 +54,21 @@ func New() (*Application, error) {
 		return nil, fmt.Errorf("connect ent: %w", err)
 	}
 
+	repo := repository.New(
+		entClient,
+		log,
+	)
+
+	service := services.New(
+		repo,
+		log,
+	)
+
+	controller := controllers.New(
+		log,
+		service,
+	)
+
 	fmt.Println(cfg.Postgres.URL)
 
 	// Initialize Fiber
@@ -55,21 +76,23 @@ func New() (*Application, error) {
 		AppName: cfg.App.Name,
 	})
 
-	repo := repository.New(
-		entClient,
-		log,
-	)
-
 	application := &Application{
-		Config:     cfg,
-		Logger:     log,
-		Fiber:      fiberApp,
-		DB:         db,
-		Ent:        entClient,
+		Config: cfg,
+		Logger: log,
+		Fiber:  fiberApp,
+
+		DB:  db,
+		Ent: entClient,
+
 		Repository: repo,
+		Service:    service,
+		Controller: controller,
 	}
 
-	registerRoutes(application)
+	routes.Register(
+		application.Fiber,
+		application.Controller,
+	)
 
 	return application, nil
 }
@@ -110,41 +133,4 @@ func (a *Application) Close() error {
 	}
 
 	return nil
-}
-
-func registerRoutes(app *Application) {
-	app.Fiber.Get("/", func(c *fiber.Ctx) error {
-
-		return c.JSON(fiber.Map{
-			"message": "Server is running",
-		})
-	})
-
-	app.Fiber.Get("/user-counts", func(c *fiber.Ctx) error {
-		ctx := context.Background()
-
-		count, err := app.Ent.AppUser.
-			Query().
-			Count(ctx)
-
-		if err != nil {
-			fmt.Println(err)
-
-			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-				"message": "Error has been occured",
-				"error":   err.Error(),
-			})
-		}
-
-		return c.JSON(fiber.Map{
-			"message": "User count has been successfully retrieved",
-			"users":   count,
-		})
-	})
-
-	app.Fiber.Get("/health", func(c *fiber.Ctx) error {
-		return c.JSON(fiber.Map{
-			"status": "UP",
-		})
-	})
 }
