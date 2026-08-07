@@ -2,23 +2,23 @@ package services
 
 import (
 	"context"
-	"dims-be/internal/repository"
 
-	"dims-be/ent"
 	"dims-be/internal/dto"
+	"dims-be/internal/model"
+	"dims-be/internal/repository"
 )
 
 type AppUserService interface {
 	Create(
 		ctx context.Context,
 		req dto.CreateAppUserRequest,
-	) (*ent.AppUser, error)
+	) (*model.AppUser, error)
 
 	Update(
 		ctx context.Context,
 		id int64,
 		req dto.UpdateAppUserRequest,
-	) (*ent.AppUser, error)
+	) (*model.AppUser, error)
 
 	Delete(
 		ctx context.Context,
@@ -28,25 +28,25 @@ type AppUserService interface {
 	FindByID(
 		ctx context.Context,
 		id int64,
-	) (*ent.AppUser, error)
+	) (*model.AppUser, error)
 
 	FindByEmail(
 		ctx context.Context,
 		email string,
-	) (*ent.AppUser, error)
+	) (*model.AppUser, error)
 
 	FindByNIP(
 		ctx context.Context,
 		nip string,
-	) (*ent.AppUser, error)
+	) (*model.AppUser, error)
 
 	List(
 		ctx context.Context,
-	) ([]*ent.AppUser, error)
+	) ([]*model.AppUser, error)
 
 	Count(
 		ctx context.Context,
-	) (int, error)
+	) (int64, error)
 }
 
 type appUserService struct {
@@ -62,20 +62,25 @@ func NewAppUserService(
 	}
 }
 
+// -----------------------------------------------------------------------------
+// Create
+// -----------------------------------------------------------------------------
+
 func (a *appUserService) Create(
 	ctx context.Context,
 	req dto.CreateAppUserRequest,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
-	var result *ent.AppUser
+	var result *model.AppUser
 
 	err := a.service.Repo.WithTx(ctx, func(repo *repository.Repository) error {
 
-		user := &ent.AppUser{
+		user := &model.AppUser{
 			Email:    &req.Email,
 			Fullname: req.Fullname,
 			Password: &req.Password,
-			Nip:      &req.NIP,
+			NIP:      &req.NIP,
+			IsActive: true,
 		}
 
 		if req.OrgUnitID != nil {
@@ -107,20 +112,24 @@ func (a *appUserService) Create(
 	return result, nil
 }
 
+// -----------------------------------------------------------------------------
+// Update
+// -----------------------------------------------------------------------------
+
 func (a *appUserService) Update(
 	ctx context.Context,
 	id int64,
 	req dto.UpdateAppUserRequest,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
-	user := &ent.AppUser{}
+	user := &model.AppUser{}
 
 	if req.Email != nil {
 		user.Email = req.Email
 	}
 
 	if req.NIP != nil {
-		user.Nip = req.NIP
+		user.NIP = req.NIP
 	}
 
 	if req.Fullname != nil {
@@ -154,6 +163,10 @@ func (a *appUserService) Update(
 	)
 }
 
+// -----------------------------------------------------------------------------
+// Delete
+// -----------------------------------------------------------------------------
+
 func (a *appUserService) Delete(
 	ctx context.Context,
 	id int64,
@@ -165,10 +178,14 @@ func (a *appUserService) Delete(
 	)
 }
 
+// -----------------------------------------------------------------------------
+// Find
+// -----------------------------------------------------------------------------
+
 func (a *appUserService) FindByID(
 	ctx context.Context,
 	id int64,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
 	return a.service.Repo.AppUser.FindByID(
 		ctx,
@@ -179,7 +196,7 @@ func (a *appUserService) FindByID(
 func (a *appUserService) FindByEmail(
 	ctx context.Context,
 	email string,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
 	return a.service.Repo.AppUser.FindByEmail(
 		ctx,
@@ -190,7 +207,7 @@ func (a *appUserService) FindByEmail(
 func (a *appUserService) FindByNIP(
 	ctx context.Context,
 	nip string,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
 	return a.service.Repo.AppUser.FindByNIP(
 		ctx,
@@ -198,18 +215,24 @@ func (a *appUserService) FindByNIP(
 	)
 }
 
+// -----------------------------------------------------------------------------
+// List
+// -----------------------------------------------------------------------------
+
 func (a *appUserService) List(
 	ctx context.Context,
-) ([]*ent.AppUser, error) {
+) ([]*model.AppUser, error) {
 
-	return a.service.Repo.AppUser.List(
-		ctx,
-	)
+	return a.service.Repo.AppUser.List(ctx)
 }
+
+// -----------------------------------------------------------------------------
+// Count
+// -----------------------------------------------------------------------------
 
 func (a *appUserService) Count(
 	ctx context.Context,
-) (int, error) {
+) (int64, error) {
 
 	return a.service.Repo.AppUser.Count(
 		ctx,

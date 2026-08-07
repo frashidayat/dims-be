@@ -2,86 +2,64 @@ package repository
 
 import (
 	"context"
-	"dims-be/internal/helper"
 	"log/slog"
 	"time"
 
-	"dims-be/ent"
-	"dims-be/ent/appuser"
+	"dims-be/internal/helper"
+	"dims-be/internal/model"
 )
 
 type AppUserRepository struct {
 	repo *Repository
 }
 
-//
 // -----------------------------------------------------------------------------
 // Create
 // -----------------------------------------------------------------------------
 
 func (r *AppUserRepository) Create(
 	ctx context.Context,
-	user *ent.AppUser,
-) (*ent.AppUser, error) {
+	user *model.AppUser,
+) (*model.AppUser, error) {
 
 	r.repo.Logger.Debug(
 		"creating app user",
 		slog.String("repository", "AppUser"),
 	)
 
-	create := r.repo.Ent.AppUser.Create()
+	if user.CreatedAt.IsZero() {
+		user.CreatedAt = time.Now()
+	}
 
-	create.SetIsActive(user.IsActive)
-	create.SetCreatedAt(time.Now())
-	create.SetFullname(user.Fullname)
-
-	if user.CreatedBy != nil {
-		create.SetCreatedBy(*user.CreatedBy)
-	} else {
-		create.SetCreatedBy("SYSTEM")
+	if user.CreatedBy == nil {
+		system := "SYSTEM"
+		user.CreatedBy = &system
 	}
 
 	if user.Password != nil {
-		create.SetPassword(helper.SHA256(*user.Password))
+		password := helper.SHA256(*user.Password)
+		user.Password = &password
 	}
 
-	if user.Email != nil {
-		create.SetEmail(*user.Email)
-	}
+	err := r.repo.DB.
+		WithContext(ctx).
+		Omit("UpdatedAt").
+		Create(user).
+		Error
 
-	if user.Nip != nil {
-		create.SetNip(*user.Nip)
-	}
-
-	if user.OrgUnitID != nil {
-		create.SetOrgUnitID(*user.OrgUnitID)
-	}
-
-	if user.OrgDivisionID != nil {
-		create.SetOrgDivisionID(*user.OrgDivisionID)
-	}
-
-	result, err := create.Save(ctx)
 	if err != nil {
+
 		r.repo.Logger.Error(
 			"failed creating app user",
-			slog.String("repository", "AppUser"),
 			slog.Any("error", err),
 		)
 
 		return nil, err
 	}
 
-	r.repo.Logger.Debug(
-		"app user created",
-		slog.String("repository", "AppUser"),
-		slog.Int64("id", result.ID),
-	)
-
-	return result, nil
+	return user, nil
 }
 
-//
 // -----------------------------------------------------------------------------
 // Update
 // -----------------------------------------------------------------------------
@@ -89,75 +67,49 @@ func (r *AppUserRepository) Create(
 func (r *AppUserRepository) Update(
 	ctx context.Context,
 	id int64,
-	user *ent.AppUser,
-) (*ent.AppUser, error) {
+	user *model.AppUser,
+) (*model.AppUser, error) {
+
 	r.repo.Logger.Debug(
-		"repository: updating app user",
+		"updating app user",
 		slog.Int64("id", id),
 	)
-	update := r.repo.Ent.AppUser.UpdateOneID(id)
-
-	update.SetIsActive(user.IsActive)
-	update.SetFullname(user.Fullname)
-
-	if user.UpdatedAt != nil {
-		update.SetUpdatedAt(*user.UpdatedAt)
-	}
-
-	if user.UpdatedBy != nil {
-		update.SetUpdatedBy(*user.UpdatedBy)
-	}
 
 	if user.Password != nil {
-		update.SetPassword(helper.SHA256(*user.Password))
-	} else {
-		update.ClearPassword()
+
+		password := helper.SHA256(*user.Password)
+		user.Password = &password
+
 	}
 
-	if user.Email != nil {
-		update.SetEmail(*user.Email)
-	} else {
-		update.ClearEmail()
+	now := time.Now()
+	user.UpdatedAt = &now
+
+	if user.UpdatedBy == nil {
+		system := "SYSTEM"
+		user.UpdatedBy = &system
 	}
 
-	if user.Nip != nil {
-		update.SetNip(*user.Nip)
-	} else {
-		update.ClearNip()
-	}
+	err := r.repo.DB.
+		WithContext(ctx).
+		Model(&model.AppUser{}).
+		Where("user_id = ?", id).
+		Updates(user).
+		Error
 
-	if user.OrgUnitID != nil {
-		update.SetOrgUnitID(*user.OrgUnitID)
-	} else {
-		update.ClearOrgUnit()
-	}
-
-	if user.OrgDivisionID != nil {
-		update.SetOrgDivisionID(*user.OrgDivisionID)
-	} else {
-		update.ClearOrgDivision()
-	}
-
-	result, err := update.Save(ctx)
 	if err != nil {
+
 		r.repo.Logger.Error(
-			"repository: failed updating app user",
-			slog.Int64("id", id),
+			"failed updating app user",
 			slog.Any("error", err),
 		)
 
 		return nil, err
 	}
 
-	r.repo.Logger.Debug(
-		"repository: app user updated",
-		slog.Int64("id", result.ID),
-	)
-
-	return result, nil
+	return r.FindByID(ctx, id)
 }
 
-//
 // -----------------------------------------------------------------------------
 // Delete
 // -----------------------------------------------------------------------------
@@ -168,33 +120,26 @@ func (r *AppUserRepository) Delete(
 ) error {
 
 	r.repo.Logger.Debug(
-		"repository: deleting app user",
+		"deleting app user",
 		slog.Int64("id", id),
 	)
 
-	err := r.repo.Ent.AppUser.
-		DeleteOneID(id).
-		Exec(ctx)
+	// soft delete
+	now := time.Now()
 
-	if err != nil {
-		r.repo.Logger.Error(
-			"repository: failed deleting app user",
-			slog.Int64("id", id),
-			slog.Any("error", err),
-		)
+	err := r.repo.DB.
+		WithContext(ctx).
+		Model(&model.AppUser{}).
+		Where("user_id = ?", id).
+		Updates(map[string]interface{}{
+			"deleted_at": now,
+			"deleted_by": "SYSTEM",
+		}).
+		Error
 
-		return err
-	}
-
-	r.repo.Logger.Debug(
-		"repository: app user deleted",
-		slog.Int64("id", id),
-	)
-
-	return nil
+	return err
 }
 
-//
 // -----------------------------------------------------------------------------
 // Find
 // -----------------------------------------------------------------------------
@@ -202,94 +147,80 @@ func (r *AppUserRepository) Delete(
 func (r *AppUserRepository) FindByID(
 	ctx context.Context,
 	id int64,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
-	r.repo.Logger.Debug(
-		"repository: finding app user by id",
-		slog.Int64("id", id),
-	)
+	var user model.AppUser
 
-	user, err := r.repo.Ent.AppUser.
-		Query().
-		Where(appuser.IDEQ(id)).
-		Only(ctx)
+	err := r.repo.DB.
+		WithContext(ctx).
+		Preload("OrgUnit").
+		Preload("OrgDivision").
+		Preload("UserRoles").
+		Preload("UserRoles.Role").
+		First(&user, "user_id = ? AND deleted_at IS NULL", id).
+		Error
 
 	if err != nil {
-		r.repo.Logger.Error(
-			"repository: failed finding app user by id",
-			slog.Int64("id", id),
-			slog.Any("error", err),
-		)
-
 		return nil, err
 	}
 
-	return user, nil
+	return &user, nil
 }
 
 func (r *AppUserRepository) FindByEmail(
 	ctx context.Context,
 	email string,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
-	r.repo.Logger.Debug(
-		"repository: finding app user by email",
-		slog.String("email", email),
-	)
+	var user model.AppUser
 
-	user, err := r.repo.Ent.AppUser.
-		Query().
+	err := r.repo.DB.
+		WithContext(ctx).
 		Where(
-			appuser.EmailEQ(email),
-			appuser.DeletedAtIsNil(),
+			"email = ? AND deleted_at IS NULL",
+			email,
 		).
-		Only(ctx)
+		Preload("OrgUnit").
+		Preload("OrgDivision").
+		Preload("UserRoles").
+		Preload("UserRoles.Role").
+		First(&user).
+		Error
 
 	if err != nil {
-		r.repo.Logger.Error(
-			"repository: failed finding app user by email",
-			slog.String("email", email),
-			slog.Any("error", err),
-		)
-
 		return nil, err
 	}
 
-	return user, nil
+	return &user, nil
 }
 
 func (r *AppUserRepository) FindByNIP(
 	ctx context.Context,
 	nip string,
-) (*ent.AppUser, error) {
+) (*model.AppUser, error) {
 
-	r.repo.Logger.Debug(
-		"repository: finding app user by nip",
-		slog.String("nip", nip),
-	)
+	var user model.AppUser
 
-	user, err := r.repo.Ent.AppUser.
-		Query().
+	err := r.repo.DB.
+		WithContext(ctx).
 		Where(
-			appuser.NipEQ(nip),
-			appuser.DeletedAtIsNil(),
+			"nip = ? AND deleted_at IS NULL",
+			nip,
 		).
-		Only(ctx)
+		Preload("OrgUnit").
+		Preload("OrgDivision").
+		Preload("UserRoles").
+		Preload("UserRoles.Role").
+		First(&user).
+		Error
 
 	if err != nil {
-		r.repo.Logger.Error(
-			"repository: failed finding app user by nip",
-			slog.String("nip", nip),
-			slog.Any("error", err),
-		)
-
 		return nil, err
 	}
 
-	return user, nil
+	return &user, nil
 }
 
-//
 // -----------------------------------------------------------------------------
 // Exists
 // -----------------------------------------------------------------------------
@@ -299,18 +230,19 @@ func (r *AppUserRepository) ExistsByID(
 	id int64,
 ) (bool, error) {
 
-	r.repo.Logger.Debug(
-		"repository: checking app user exists by id",
-		slog.Int64("id", id),
-	)
+	var count int64
 
-	return r.repo.Ent.AppUser.
-		Query().
+	err := r.repo.DB.
+		WithContext(ctx).
+		Model(&model.AppUser{}).
 		Where(
-			appuser.IDEQ(id),
-			appuser.DeletedAtIsNil(),
+			"user_id = ? AND deleted_at IS NULL",
+			id,
 		).
-		Exist(ctx)
+		Count(&count).
+		Error
+
+	return count > 0, err
 }
 
 func (r *AppUserRepository) ExistsByEmail(
@@ -318,18 +250,19 @@ func (r *AppUserRepository) ExistsByEmail(
 	email string,
 ) (bool, error) {
 
-	r.repo.Logger.Debug(
-		"repository: checking app user exists by email",
-		slog.String("email", email),
-	)
+	var count int64
 
-	return r.repo.Ent.AppUser.
-		Query().
+	err := r.repo.DB.
+		WithContext(ctx).
+		Model(&model.AppUser{}).
 		Where(
-			appuser.EmailEQ(email),
-			appuser.DeletedAtIsNil(),
+			"email = ? AND deleted_at IS NULL",
+			email,
 		).
-		Exist(ctx)
+		Count(&count).
+		Error
+
+	return count > 0, err
 }
 
 func (r *AppUserRepository) ExistsByNIP(
@@ -337,70 +270,90 @@ func (r *AppUserRepository) ExistsByNIP(
 	nip string,
 ) (bool, error) {
 
-	r.repo.Logger.Debug(
-		"repository: checking app user exists by nip",
-		slog.String("nip", nip),
-	)
+	var count int64
 
-	return r.repo.Ent.AppUser.
-		Query().
+	err := r.repo.DB.
+		WithContext(ctx).
+		Model(&model.AppUser{}).
 		Where(
-			appuser.NipEQ(nip),
-			appuser.DeletedAtIsNil(),
+			"nip = ? AND deleted_at IS NULL",
+			nip,
 		).
-		Exist(ctx)
+		Count(&count).
+		Error
+
+	return count > 0, err
 }
 
-//
 // -----------------------------------------------------------------------------
 // List
 // -----------------------------------------------------------------------------
 
 func (r *AppUserRepository) List(
 	ctx context.Context,
-) ([]*ent.AppUser, error) {
-	r.repo.Logger.Debug(
-		"repository: listing app users",
-	)
+) ([]*model.AppUser, error) {
 
-	return r.repo.Ent.AppUser.
-		Query().
-		Where(appuser.DeletedAtIsNil()).
-		Order(ent.Asc(appuser.FieldFullname)).
-		All(ctx)
+	var users []*model.AppUser
+
+	err := r.repo.DB.
+		WithContext(ctx).
+		Where(
+			"deleted_at IS NULL",
+		).
+		Order(
+			"fullname ASC",
+		).
+		Preload("OrgUnit").
+		Preload("OrgDivision").
+		Preload("UserRoles").
+		Preload("UserRoles.Role").
+		Find(&users).
+		Error
+
+	return users, err
 }
 
 func (r *AppUserRepository) Count(
 	ctx context.Context,
-) (int, error) {
-	r.repo.Logger.Debug(
-		"repository: counting app users",
-	)
+) (int64, error) {
 
-	return r.repo.Ent.AppUser.
-		Query().
-		Where(appuser.DeletedAtIsNil()).
-		Count(ctx)
+	var count int64
+
+	err := r.repo.DB.
+		WithContext(ctx).
+		Model(&model.AppUser{}).
+		Where("deleted_at IS NULL").
+		Count(&count).
+		Error
+
+	return count, err
 }
 
-//
 // -----------------------------------------------------------------------------
 // Custom Query
 // -----------------------------------------------------------------------------
 
 func (r *AppUserRepository) FindActive(
 	ctx context.Context,
-) ([]*ent.AppUser, error) {
+) ([]*model.AppUser, error) {
 
-	r.repo.Logger.Debug(
-		"repository: finding active app users",
-	)
-	return r.repo.Ent.AppUser.
-		Query().
+	var users []*model.AppUser
+
+	err := r.repo.DB.
+		WithContext(ctx).
 		Where(
-			appuser.IsActiveEQ(true),
-			appuser.DeletedAtIsNil(),
+			"is_active = ? AND deleted_at IS NULL",
+			true,
 		).
-		Order(ent.Asc(appuser.FieldFullname)).
-		All(ctx)
+		Order(
+			"fullname ASC",
+		).
+		Preload("OrgUnit").
+		Preload("OrgDivision").
+		Preload("UserRoles").
+		Preload("UserRoles.Role").
+		Find(&users).
+		Error
+
+	return users, err
 }

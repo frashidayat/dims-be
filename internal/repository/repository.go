@@ -3,13 +3,12 @@ package repository
 import (
 	"log/slog"
 
-	"dims-be/ent"
-
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"gorm.io/gorm"
 )
 
 type Repository struct {
-	Ent    *ent.Client
+	DB     *gorm.DB
 	Logger *slog.Logger
 	Mongo  *mongo.Client
 
@@ -23,24 +22,44 @@ type Repository struct {
 }
 
 func New(
-	client *ent.Client,
+	db *gorm.DB,
 	logger *slog.Logger,
 	mongo *mongo.Client,
 ) *Repository {
 
 	r := &Repository{
-		Ent:    client,
+		DB:     db,
 		Logger: logger,
 		Mongo:  mongo,
 	}
 
-	r.AppUser = &AppUserRepository{repo: r}
-	r.AppRole = &AppRoleRepository{repo: r}
-	r.AppConfig = &AppConfigRepository{repo: r}
-	r.AppOrgDivision = &AppOrgDivisionRepository{repo: r}
-	r.AppOrgUnit = &AppOrgUnitRepository{repo: r}
-	r.AppPermission = &AppPermissionRepository{repo: r}
-	r.AppReference = &AppReferenceRepository{repo: r}
+	r.AppUser = &AppUserRepository{
+		repo: r,
+	}
+
+	r.AppRole = &AppRoleRepository{
+		repo: r,
+	}
+
+	r.AppConfig = &AppConfigRepository{
+		repo: r,
+	}
+
+	r.AppOrgDivision = &AppOrgDivisionRepository{
+		repo: r,
+	}
+
+	r.AppOrgUnit = &AppOrgUnitRepository{
+		repo: r,
+	}
+
+	r.AppPermission = &AppPermissionRepository{
+		repo: r,
+	}
+
+	r.AppReference = &AppReferenceRepository{
+		repo: r,
+	}
 
 	return r
 }

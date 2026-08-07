@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"dims-be/ent"
 	"dims-be/internal/config"
 	"dims-be/internal/controllers"
 	"dims-be/internal/database"
@@ -18,6 +17,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	_ "github.com/lib/pq"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"gorm.io/gorm"
 )
 
 type Application struct {
@@ -26,7 +26,7 @@ type Application struct {
 	Fiber  *fiber.App
 
 	DB    *sql.DB
-	Ent   *ent.Client
+	Gorm  *gorm.DB
 	Mongo *mongo.Client
 
 	Repository *repository.Repository
@@ -35,20 +35,28 @@ type Application struct {
 }
 
 func New() (*Application, error) {
-	// Load configuration
+
+	// -------------------------------------------------------------------------
+	// Configuration
+	// -------------------------------------------------------------------------
+
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
 
-	// Initialize logger
+	// -------------------------------------------------------------------------
+	// Logger
+	// -------------------------------------------------------------------------
+
 	log := logger.New(cfg)
 
 	log.Info("starting application initialization")
 
 	// -------------------------------------------------------------------------
-	// PostgreSQL
+	// PostgreSQL (database/sql)
 	// -------------------------------------------------------------------------
+
 	log.Info(
 		"connecting database",
 		slog.String("driver", "postgres"),
@@ -65,8 +73,23 @@ func New() (*Application, error) {
 	)
 
 	// -------------------------------------------------------------------------
+	// GORM
+	// -------------------------------------------------------------------------
+
+	log.Info("initializing gorm")
+
+	gormDB, err := database.OpenGorm(cfg)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("connect gorm: %w", err)
+	}
+
+	log.Info("gorm initialized")
+
+	// -------------------------------------------------------------------------
 	// MongoDB
 	// -------------------------------------------------------------------------
+
 	log.Info(
 		"connecting database",
 		slog.String("driver", "mongodb"),
@@ -84,28 +107,13 @@ func New() (*Application, error) {
 	)
 
 	// -------------------------------------------------------------------------
-	// Ent
-	// -------------------------------------------------------------------------
-	log.Info("initializing ent client")
-
-	entClient, err := ent.Open("postgres", cfg.Postgres.URL)
-	if err != nil {
-		_ = mongoClient.Disconnect(context.Background())
-		_ = db.Close()
-
-		return nil, fmt.Errorf("connect ent: %w", err)
-	}
-	entClient = entClient.Debug()
-
-	log.Info("ent client initialized")
-
-	// -------------------------------------------------------------------------
 	// Repository
 	// -------------------------------------------------------------------------
+
 	log.Info("initializing repositories")
 
 	repo := repository.New(
-		entClient,
+		gormDB,
 		log,
 		mongoClient,
 	)
@@ -115,6 +123,7 @@ func New() (*Application, error) {
 	// -------------------------------------------------------------------------
 	// Service
 	// -------------------------------------------------------------------------
+
 	log.Info("initializing services")
 
 	service := services.New(
@@ -127,6 +136,7 @@ func New() (*Application, error) {
 	// -------------------------------------------------------------------------
 	// Controller
 	// -------------------------------------------------------------------------
+
 	log.Info("initializing controllers")
 
 	controller := controllers.New(
@@ -139,6 +149,7 @@ func New() (*Application, error) {
 	// -------------------------------------------------------------------------
 	// Fiber
 	// -------------------------------------------------------------------------
+
 	log.Info("initializing fiber application")
 
 	fiberApp := fiber.New(fiber.Config{
@@ -153,7 +164,7 @@ func New() (*Application, error) {
 		Fiber:  fiberApp,
 
 		DB:    db,
-		Ent:   entClient,
+		Gorm:  gormDB,
 		Mongo: mongoClient,
 
 		Repository: repo,
@@ -164,6 +175,7 @@ func New() (*Application, error) {
 	// -------------------------------------------------------------------------
 	// Routes
 	// -------------------------------------------------------------------------
+
 	log.Info("registering routes")
 
 	routes.Register(
@@ -190,6 +202,7 @@ func (a *Application) Address() string {
 }
 
 func (a *Application) Run() error {
+
 	a.Logger.Info(
 		"starting server",
 		slog.String("name", a.Config.App.Name),
@@ -200,6 +213,7 @@ func (a *Application) Run() error {
 }
 
 func (a *Application) Shutdown() error {
+
 	a.Logger.Info("shutting down application")
 
 	if err := a.Fiber.Shutdown(); err != nil {
@@ -210,17 +224,9 @@ func (a *Application) Shutdown() error {
 }
 
 func (a *Application) Close() error {
-	if a.Ent != nil {
-		a.Logger.Info("closing ent client")
-
-		if err := a.Ent.Close(); err != nil {
-			return err
-		}
-
-		a.Logger.Info("ent client closed")
-	}
 
 	if a.Mongo != nil {
+
 		a.Logger.Info("disconnecting mongodb")
 
 		if err := a.Mongo.Disconnect(context.Background()); err != nil {
@@ -231,6 +237,7 @@ func (a *Application) Close() error {
 	}
 
 	if a.DB != nil {
+
 		a.Logger.Info("closing postgres connection")
 
 		if err := a.DB.Close(); err != nil {
