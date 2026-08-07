@@ -2,6 +2,9 @@ package repository
 
 import (
 	"context"
+	"dims-be/internal/helper"
+	"log/slog"
+	"time"
 
 	"dims-be/ent"
 	"dims-be/ent/appuser"
@@ -21,18 +24,25 @@ func (r *AppUserRepository) Create(
 	user *ent.AppUser,
 ) (*ent.AppUser, error) {
 
+	r.repo.Logger.Debug(
+		"creating app user",
+		slog.String("repository", "AppUser"),
+	)
+
 	create := r.repo.Ent.AppUser.Create()
 
 	create.SetIsActive(user.IsActive)
-	create.SetCreatedAt(user.CreatedAt)
+	create.SetCreatedAt(time.Now())
 	create.SetFullname(user.Fullname)
 
 	if user.CreatedBy != nil {
 		create.SetCreatedBy(*user.CreatedBy)
+	} else {
+		create.SetCreatedBy("SYSTEM")
 	}
 
 	if user.Password != nil {
-		create.SetPassword(*user.Password)
+		create.SetPassword(helper.SHA256(*user.Password))
 	}
 
 	if user.Email != nil {
@@ -51,7 +61,24 @@ func (r *AppUserRepository) Create(
 		create.SetOrgDivisionID(*user.OrgDivisionID)
 	}
 
-	return create.Save(ctx)
+	result, err := create.Save(ctx)
+	if err != nil {
+		r.repo.Logger.Error(
+			"failed creating app user",
+			slog.String("repository", "AppUser"),
+			slog.Any("error", err),
+		)
+
+		return nil, err
+	}
+
+	r.repo.Logger.Debug(
+		"app user created",
+		slog.String("repository", "AppUser"),
+		slog.Int64("id", result.ID),
+	)
+
+	return result, nil
 }
 
 //
@@ -64,7 +91,10 @@ func (r *AppUserRepository) Update(
 	id int64,
 	user *ent.AppUser,
 ) (*ent.AppUser, error) {
-
+	r.repo.Logger.Debug(
+		"repository: updating app user",
+		slog.Int64("id", id),
+	)
 	update := r.repo.Ent.AppUser.UpdateOneID(id)
 
 	update.SetIsActive(user.IsActive)
@@ -79,7 +109,7 @@ func (r *AppUserRepository) Update(
 	}
 
 	if user.Password != nil {
-		update.SetPassword(*user.Password)
+		update.SetPassword(helper.SHA256(*user.Password))
 	} else {
 		update.ClearPassword()
 	}
@@ -108,7 +138,23 @@ func (r *AppUserRepository) Update(
 		update.ClearOrgDivision()
 	}
 
-	return update.Save(ctx)
+	result, err := update.Save(ctx)
+	if err != nil {
+		r.repo.Logger.Error(
+			"repository: failed updating app user",
+			slog.Int64("id", id),
+			slog.Any("error", err),
+		)
+
+		return nil, err
+	}
+
+	r.repo.Logger.Debug(
+		"repository: app user updated",
+		slog.Int64("id", result.ID),
+	)
+
+	return result, nil
 }
 
 //
@@ -121,9 +167,31 @@ func (r *AppUserRepository) Delete(
 	id int64,
 ) error {
 
-	return r.repo.Ent.AppUser.
+	r.repo.Logger.Debug(
+		"repository: deleting app user",
+		slog.Int64("id", id),
+	)
+
+	err := r.repo.Ent.AppUser.
 		DeleteOneID(id).
 		Exec(ctx)
+
+	if err != nil {
+		r.repo.Logger.Error(
+			"repository: failed deleting app user",
+			slog.Int64("id", id),
+			slog.Any("error", err),
+		)
+
+		return err
+	}
+
+	r.repo.Logger.Debug(
+		"repository: app user deleted",
+		slog.Int64("id", id),
+	)
+
+	return nil
 }
 
 //
@@ -136,10 +204,27 @@ func (r *AppUserRepository) FindByID(
 	id int64,
 ) (*ent.AppUser, error) {
 
-	return r.repo.Ent.AppUser.
+	r.repo.Logger.Debug(
+		"repository: finding app user by id",
+		slog.Int64("id", id),
+	)
+
+	user, err := r.repo.Ent.AppUser.
 		Query().
 		Where(appuser.IDEQ(id)).
 		Only(ctx)
+
+	if err != nil {
+		r.repo.Logger.Error(
+			"repository: failed finding app user by id",
+			slog.Int64("id", id),
+			slog.Any("error", err),
+		)
+
+		return nil, err
+	}
+
+	return user, nil
 }
 
 func (r *AppUserRepository) FindByEmail(
@@ -147,13 +232,30 @@ func (r *AppUserRepository) FindByEmail(
 	email string,
 ) (*ent.AppUser, error) {
 
-	return r.repo.Ent.AppUser.
+	r.repo.Logger.Debug(
+		"repository: finding app user by email",
+		slog.String("email", email),
+	)
+
+	user, err := r.repo.Ent.AppUser.
 		Query().
 		Where(
 			appuser.EmailEQ(email),
 			appuser.DeletedAtIsNil(),
 		).
 		Only(ctx)
+
+	if err != nil {
+		r.repo.Logger.Error(
+			"repository: failed finding app user by email",
+			slog.String("email", email),
+			slog.Any("error", err),
+		)
+
+		return nil, err
+	}
+
+	return user, nil
 }
 
 func (r *AppUserRepository) FindByNIP(
@@ -161,13 +263,30 @@ func (r *AppUserRepository) FindByNIP(
 	nip string,
 ) (*ent.AppUser, error) {
 
-	return r.repo.Ent.AppUser.
+	r.repo.Logger.Debug(
+		"repository: finding app user by nip",
+		slog.String("nip", nip),
+	)
+
+	user, err := r.repo.Ent.AppUser.
 		Query().
 		Where(
 			appuser.NipEQ(nip),
 			appuser.DeletedAtIsNil(),
 		).
 		Only(ctx)
+
+	if err != nil {
+		r.repo.Logger.Error(
+			"repository: failed finding app user by nip",
+			slog.String("nip", nip),
+			slog.Any("error", err),
+		)
+
+		return nil, err
+	}
+
+	return user, nil
 }
 
 //
@@ -179,6 +298,11 @@ func (r *AppUserRepository) ExistsByID(
 	ctx context.Context,
 	id int64,
 ) (bool, error) {
+
+	r.repo.Logger.Debug(
+		"repository: checking app user exists by id",
+		slog.Int64("id", id),
+	)
 
 	return r.repo.Ent.AppUser.
 		Query().
@@ -194,6 +318,11 @@ func (r *AppUserRepository) ExistsByEmail(
 	email string,
 ) (bool, error) {
 
+	r.repo.Logger.Debug(
+		"repository: checking app user exists by email",
+		slog.String("email", email),
+	)
+
 	return r.repo.Ent.AppUser.
 		Query().
 		Where(
@@ -207,6 +336,11 @@ func (r *AppUserRepository) ExistsByNIP(
 	ctx context.Context,
 	nip string,
 ) (bool, error) {
+
+	r.repo.Logger.Debug(
+		"repository: checking app user exists by nip",
+		slog.String("nip", nip),
+	)
 
 	return r.repo.Ent.AppUser.
 		Query().
@@ -225,6 +359,9 @@ func (r *AppUserRepository) ExistsByNIP(
 func (r *AppUserRepository) List(
 	ctx context.Context,
 ) ([]*ent.AppUser, error) {
+	r.repo.Logger.Debug(
+		"repository: listing app users",
+	)
 
 	return r.repo.Ent.AppUser.
 		Query().
@@ -236,6 +373,9 @@ func (r *AppUserRepository) List(
 func (r *AppUserRepository) Count(
 	ctx context.Context,
 ) (int, error) {
+	r.repo.Logger.Debug(
+		"repository: counting app users",
+	)
 
 	return r.repo.Ent.AppUser.
 		Query().
@@ -252,6 +392,9 @@ func (r *AppUserRepository) FindActive(
 	ctx context.Context,
 ) ([]*ent.AppUser, error) {
 
+	r.repo.Logger.Debug(
+		"repository: finding active app users",
+	)
 	return r.repo.Ent.AppUser.
 		Query().
 		Where(

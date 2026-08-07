@@ -4,11 +4,14 @@ import (
 	"log/slog"
 
 	"dims-be/ent"
+
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Repository struct {
 	Ent    *ent.Client
 	Logger *slog.Logger
+	Mongo  *mongo.Client
 
 	AppConfig      *AppConfigRepository
 	AppOrgDivision *AppOrgDivisionRepository
@@ -22,11 +25,13 @@ type Repository struct {
 func New(
 	client *ent.Client,
 	logger *slog.Logger,
+	mongo *mongo.Client,
 ) *Repository {
 
 	r := &Repository{
 		Ent:    client,
 		Logger: logger,
+		Mongo:  mongo,
 	}
 
 	r.AppUser = &AppUserRepository{repo: r}

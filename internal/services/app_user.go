@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"dims-be/internal/repository"
 
 	"dims-be/ent"
 	"dims-be/internal/dto"
@@ -66,25 +67,44 @@ func (a *appUserService) Create(
 	req dto.CreateAppUserRequest,
 ) (*ent.AppUser, error) {
 
-	user := &ent.AppUser{
-		Email:    &req.Email,
-		Fullname: req.Fullname,
-		Password: &req.Password,
-		Nip:      &req.NIP,
+	var result *ent.AppUser
+
+	err := a.service.Repo.WithTx(ctx, func(repo *repository.Repository) error {
+
+		user := &ent.AppUser{
+			Email:    &req.Email,
+			Fullname: req.Fullname,
+			Password: &req.Password,
+			Nip:      &req.NIP,
+		}
+
+		if req.OrgUnitID != nil {
+			user.OrgUnitID = req.OrgUnitID
+		}
+
+		if req.OrgDivisionID != nil {
+			user.OrgDivisionID = req.OrgDivisionID
+		}
+
+		var err error
+
+		result, err = repo.AppUser.Create(
+			ctx,
+			user,
+		)
+
+		if err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
 	}
 
-	if req.OrgUnitID != nil {
-		user.OrgUnitID = req.OrgUnitID
-	}
-
-	if req.OrgDivisionID != nil {
-		user.OrgDivisionID = req.OrgDivisionID
-	}
-
-	return a.service.Repo.AppUser.Create(
-		ctx,
-		user,
-	)
+	return result, nil
 }
 
 func (a *appUserService) Update(
