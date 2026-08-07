@@ -85,6 +85,7 @@ func main() {
 	if err := database.RunGoose(
 		db,
 		cfg,
+		database.MigrationDir,
 		command,
 		args...,
 	); err != nil {

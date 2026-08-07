@@ -3,28 +3,36 @@ package database
 import (
 	"database/sql"
 	"dims-be/internal/config"
+	"dims-be/internal/logger"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"dims-be/internal/logger"
-
 	"github.com/pressly/goose/v3"
 )
 
-const migrationsDir = "./migrations"
+const (
+	MigrationDir = "./migrations"
+	SeedDir      = "./seeds"
+)
 
 type gooseLogger struct {
 	logger *slog.Logger
 }
 
-func (g gooseLogger) Fatalf(format string, args ...any) {
+func (g gooseLogger) Fatalf(
+	format string,
+	args ...any,
+) {
 	g.logger.Error(
 		fmt.Sprintf(format, args...),
 	)
 }
 
-func (g gooseLogger) Printf(format string, args ...any) {
+func (g gooseLogger) Printf(
+	format string,
+	args ...any,
+) {
 	g.logger.Info(
 		fmt.Sprintf(format, args...),
 	)
@@ -33,23 +41,18 @@ func (g gooseLogger) Printf(format string, args ...any) {
 func RunGoose(
 	db *sql.DB,
 	cfg *config.Config,
+	gooseDir string,
 	command string,
 	args ...string,
 ) error {
 
 	log := logger.New(cfg)
 
-	goose.SetLogger(gooseLogger{
-		logger: log,
-	})
-
-	log.Info(
-		"starting goose migration",
-		slog.String("command", command),
-		slog.String("directory", migrationsDir),
+	goose.SetLogger(
+		gooseLogger{
+			logger: log,
+		},
 	)
-
-	start := time.Now()
 
 	if err := goose.SetDialect("postgres"); err != nil {
 		return fmt.Errorf(
@@ -58,10 +61,18 @@ func RunGoose(
 		)
 	}
 
+	log.Info(
+		"starting goose command",
+		slog.String("directory", gooseDir),
+		slog.String("command", command),
+	)
+
+	start := time.Now()
+
 	err := goose.Run(
 		command,
 		db,
-		migrationsDir,
+		gooseDir,
 		args...,
 	)
 
@@ -69,21 +80,23 @@ func RunGoose(
 
 	if err != nil {
 		log.Error(
-			"goose migration failed",
+			"goose command failed",
+			slog.String("directory", gooseDir),
 			slog.String("command", command),
 			slog.Duration("duration", duration),
 			slog.Any("error", err),
 		)
 
 		return fmt.Errorf(
-			"run goose %s: %w",
+			"run goose command %q: %w",
 			command,
 			err,
 		)
 	}
 
 	log.Info(
-		"goose migration completed",
+		"goose command completed",
+		slog.String("directory", gooseDir),
 		slog.String("command", command),
 		slog.Duration("duration", duration),
 	)
